@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="same-origin">
+<title>tlog web</title>
+<link rel="stylesheet" href="/static/vendor/xterm.css">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<!-- ============ login ============ -->
+<div id="login" class="hidden">
+  <div class="login-card">
+    <div class="brand big"><span class="dot"></span> tlog <small>web</small></div>
+    <p class="muted">Local viewer &middot; this page is only reachable from this machine.</p>
+    <div id="loginFields">
+      <label>Username <input id="loginUser" autocomplete="username" spellcheck="false" autofocus></label>
+      <label>Password <input id="loginPass" type="password" autocomplete="current-password"></label>
+    </div>
+    <div id="tokenMsg" class="hidden">
+      <p>Open the <b>private link</b> printed in the terminal where <code>tlog-web</code> is running.</p>
+      <p class="muted tiny">It looks like <code>http://127.0.0.1:8731/?token=&hellip;</code> and is new every time the server starts.</p>
+    </div>
+    <div id="loginErr" class="err"></div>
+    <button id="loginBtn" class="primary">Sign in</button>
+  </div>
+</div>
+
+<!-- ============ app ============ -->
+<div id="app" class="hidden">
+  <header>
+    <div class="brand"><span class="dot"></span> tlog <small>web</small></div>
+    <select id="sessionSel" title="Session"></select>
+    <button id="refreshBtn" title="Reload (useful while a session is still recording)">&#8635;</button>
+    <span id="integrity" class="badge">integrity: &hellip;</span>
+    <span id="statusBadge" class="badge hidden"></span>
+    <button id="stopBtn" class="hidden"></button>
+    <span class="spacer"></span>
+    <span id="userLabel" class="muted"></span>
+    <button id="accountBtn">Account</button>
+    <button id="logoutBtn">Log out</button>
+  </header>
+
+  <div id="banner" class="banner hidden">
+    <b>Default credentials in use.</b> Anyone on this machine who knows <code>hacker / hacker</code> can read your session logs.
+    <button id="bannerBtn" class="primary small">Change now</button>
+  </div>
+
+  <main>
+    <!-- command list / search -->
+    <aside id="side">
+      <div class="search">
+        <input id="q" placeholder="Search commands and output&hellip;" spellcheck="false">
+        <div class="row">
+          <label class="chk"><input type="checkbox" id="rx"> regex</label>
+          <select id="exitSel">
+            <option value="">any exit</option>
+            <option value="zero">exit 0</option>
+            <option value="nonzero">exit &ne; 0</option>
+          </select>
+          <span id="count" class="muted"></span>
+        </div>
+      </div>
+      <div id="list" tabindex="0"></div>
+      <button id="more" class="hidden">Load more</button>
+    </aside>
+
+    <!-- terminal -->
+    <section id="view">
+      <div class="toolbar">
+        <label class="chk" title="Show the unredacted data (never use for screenshots you hand over)"><input type="checkbox" id="origChk"> show original</label>
+        <label class="chk" title="Remove the tlog prompt marker (e.g. [LOG 2026-12-19 10:22:01]) from the preview and screenshots"><input type="checkbox" id="hideLog"> hide [LOG] marker</label>
+        <select id="modeSel" title="How redactions look">
+          <option value="token">&lt;REDACTED-n&gt; tokens</option>
+          <option value="block">&#9608;&#9608;&#9608; blocks</option>
+        </select>
+        <button id="btnRedactSel" title="Select text in the terminal, then click: every occurrence of that text is redacted">Redact all matches</button>
+        <button id="btnRedactOne" title="Select text in the terminal, then click: only that one occurrence is redacted">Redact this one only</button>
+        <span class="sep"></span>
+        <select id="themeSel" title="Colour theme"></select>
+        <select id="frameSel" title="Window frame">
+          <option value="none">no frame</option>
+          <option value="mac">macOS frame</option>
+          <option value="gnome">GNOME frame</option>
+          <option value="xfce">Kali/XFCE frame</option>
+        </select>
+        <label class="num">font <input id="fontSize" type="number" min="9" max="28" value="14"></label>
+        <label class="num" title="Terminal width in columns (default: width recorded for this command)">cols <input id="cols" type="number" min="20" max="300" placeholder="auto"></label>
+        <label class="num" title="Only show these lines of the output">lines <input id="lineFrom" type="number" min="1" placeholder="1">&ndash;<input id="lineTo" type="number" min="1" placeholder="end"></label>
+      </div>
+      <div class="toolbar">
+        <input id="titleInput" placeholder="window title" spellcheck="false">
+        <label class="chk"><input type="checkbox" id="footerChk"> provenance footer</label>
+        <span class="spacer"></span>
+        <span id="viewBadge" class="badge"></span>
+        <button id="btnCopy">Copy PNG</button>
+        <button id="btnPng" class="primary">Download PNG</button>
+      </div>
+      <div id="notice" class="notice hidden"></div>
+      <div id="termWrap"><div id="term"></div></div>
+      <div id="empty" class="muted">Select a command on the left.</div>
+    </section>
+
+    <!-- redaction rules -->
+    <aside id="rules">
+      <h3>Redaction</h3>
+      <div id="coverage" class="coverage muted">&mdash;</div>
+      <h4>Repeated values</h4>
+      <div id="groups" class="groups muted tiny">&mdash;</div>
+
+      <label class="chk" title="Once a secret is detected anywhere, redact every other occurrence of that exact value"><input type="checkbox" id="propChk"> propagate detected values </label>
+      <label class="num" title="Detected values shorter than this are not propagated to other places they appear">min length <input id="propMin" type="number" min="3" max="32" value="4"></label>
+
+      <h4>Your rules</h4>
+      <div id="rulesList"></div>
+      <div class="addrule">
+        <select id="newType"><option value="literal">text</option><option value="regex">regex</option></select>
+        <input id="newPattern" placeholder="pattern" spellcheck="false">
+        <input id="newLabel" placeholder="label (optional)" spellcheck="false">
+        <label class="chk"><input type="checkbox" id="newIC"> ignore case</label>
+        <button id="btnAddRule">Add rule</button>
+        <div class="muted tiny">Regex: if it has a capture group only group 1 is redacted, otherwise the whole match.</div>
+      </div>
+
+      <h4>Auto-detect</h4>
+      <div id="builtins"></div>
+    </aside>
+  </main>
+</div>
+
+<!-- ============ change password ============ -->
+<dialog id="pwDialog">
+  <form method="dialog" id="pwForm" autocomplete="off">
+    <h3 id="pwTitle">Change password</h3>
+    <p id="pwForced" class="warn hidden">You signed in with the default credentials. Choose your own before you use this for real engagements.</p>
+    <label>Username <input id="pwUser" spellcheck="false"></label>
+    <label>Current password <input id="pwCur" type="password" autocomplete="current-password"></label>
+    <label>New password <input id="pwNew" type="password" autocomplete="new-password"></label>
+    <label>Repeat new password <input id="pwNew2" type="password" autocomplete="new-password"></label>
+    <div class="muted tiny">At least 8 characters, and not the default.</div>
+    <div id="pwErr" class="err"></div>
+    <div class="row end">
+      <button type="button" id="pwLater">Not now</button>
+      <button type="button" id="pwSave" class="primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast hidden"></div>
+
+<script src="/static/vendor/xterm.js"></script>
+<script src="/static/vendor/addon-canvas.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>
