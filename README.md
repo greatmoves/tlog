@@ -39,7 +39,6 @@ More options: [docs/CLI.md](docs/CLI.md) · [tlog-web/README.md](tlog-web/README
 
 - Recordings are stored **unencrypted** (file mode `0600`) and contain everything that appeared on your screen, including credentials.
 - The viewer has no TLS. Keep it on localhost; never expose it to a network.
-- Tested on Ubuntu 24.04 (bash 5.2, zsh 5.9) and headless Chromium. Not yet tested on Kali itself or macOS.
 
 ## License
 
